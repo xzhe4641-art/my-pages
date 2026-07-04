@@ -1,0 +1,133 @@
+
+<h2 class="sr-only">Three prior distributions used in Gibbs sampling: Normal, Inverse-Gamma, and Dirichlet, with interactive parameter controls</h2>
+
+<div style="padding: 1rem 0;">
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 12px;">
+  <div style="text-align: center;">
+    <span style="font-size: 12px; color: var(--text-secondary); letter-spacing: 0.05em; text-transform: uppercase;">mu prior</span>
+    <div style="font-size: 14px; font-weight: 500; color: var(--text-primary); margin-top: 2px;">Normal</div>
+  </div>
+  <div style="text-align: center;">
+    <span style="font-size: 12px; color: var(--text-secondary); letter-spacing: 0.05em; text-transform: uppercase;">sigma^2 prior</span>
+    <div style="font-size: 14px; font-weight: 500; color: var(--text-primary); margin-top: 2px;">Inverse-Gamma</div>
+  </div>
+  <div style="text-align: center;">
+    <span style="font-size: 12px; color: var(--text-secondary); letter-spacing: 0.05em; text-transform: uppercase;">pi prior</span>
+    <div style="font-size: 14px; font-weight: 500; color: var(--text-primary); margin-top: 2px;">Dirichlet (K=2)</div>
+  </div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;">
+  <div style="position: relative; height: 200px;"><canvas id="c1"></canvas></div>
+  <div style="position: relative; height: 200px;"><canvas id="c2"></canvas></div>
+  <div style="position: relative; height: 200px;"><canvas id="c3"></canvas></div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 16px;">
+  <div style="background: var(--surface-1); border-radius: var(--radius); padding: 12px;">
+    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+      <span style="font-size: 13px; color: var(--text-secondary); min-width: 50px;">kappa</span>
+      <input type="range" id="kappa" min="1" max="100" value="5" step="1" style="flex:1;">
+      <span style="font-size: 13px; font-weight: 500; min-width: 30px; color: var(--text-primary);" id="kappa-out">5</span>
+    </div>
+    <div style="font-size: 12px; color: var(--text-muted); line-height: 1.5;">kappa larger = narrower bell = more confident about mu</div>
+  </div>
+  <div style="background: var(--surface-1); border-radius: var(--radius); padding: 12px;">
+    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+      <span style="font-size: 13px; color: var(--text-secondary); min-width: 50px;">alpha</span>
+      <input type="range" id="alpha" min="1" max="20" value="2" step="1" style="flex:1;">
+      <span style="font-size: 13px; font-weight: 500; min-width: 30px; color: var(--text-primary);" id="alpha-out">2</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+      <span style="font-size: 13px; color: var(--text-secondary); min-width: 50px;">beta</span>
+      <input type="range" id="beta" min="1" max="20" value="2" step="1" style="flex:1;">
+      <span style="font-size: 13px; font-weight: 500; min-width: 30px; color: var(--text-primary);" id="beta-out">2</span>
+    </div>
+    <div style="font-size: 12px; color: var(--text-muted); line-height: 1.5;">alpha larger = peaked left; beta larger = shifted right</div>
+  </div>
+  <div style="background: var(--surface-1); border-radius: var(--radius); padding: 12px;">
+    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+      <span style="font-size: 13px; color: var(--text-secondary); min-width: 50px;">a</span>
+      <input type="range" id="dira" min="1" max="50" value="10" step="1" style="flex:1;">
+      <span style="font-size: 13px; font-weight: 500; min-width: 30px; color: var(--text-primary);" id="dira-out">10</span>
+    </div>
+    <div style="font-size: 12px; color: var(--text-muted); line-height: 1.5;">Dir(a, a): a=1 uniform; a larger = peaked at 0.5</div>
+  </div>
+</div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+function normPdf(x, mu, sig) {
+  return Math.exp(-0.5*((x-mu)/sig)**2)/(sig*Math.sqrt(2*Math.PI));
+}
+function lnGamma(z) {
+  if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - lnGamma(1 - z);
+  z -= 1;
+  const g = 7, c = [0.99999999999980993,676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];
+  let x = c[0];
+  for (let i = 1; i < g + 2; i++) x += c[i] / (z + i);
+  const t = z + g + 0.5;
+  return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
+}
+function igPdf(x, a, b) {
+  if (x <= 0) return 0;
+  return Math.exp(a * Math.log(b) - lnGamma(a) - (a + 1) * Math.log(x) - b / x);
+}
+function betaPdf(x, a, b) {
+  if (x <= 0 || x >= 1) return 0;
+  return Math.exp((a-1)*Math.log(x)+(b-1)*Math.log(1-x) - lnGamma(a) - lnGamma(b) + lnGamma(a+b));
+}
+
+const cs = getComputedStyle(document.documentElement);
+const gridC = cs.getPropertyValue('--border').trim() || 'rgba(0,0,0,0.08)';
+const tickC = cs.getPropertyValue('--text-muted').trim() || '#898781';
+
+const mkOpts = (xlab) => ({
+  responsive: true, maintainAspectRatio: false,
+  plugins: { legend: { display: false } },
+  elements: { point: { radius: 0 } },
+  scales: {
+    x: { grid: { color: gridC }, ticks: { color: tickC, maxTicksLimit: 6, font: { size: 11 } }, title: { display: true, text: xlab, color: tickC, font: { size: 11 } } },
+    y: { grid: { color: gridC }, ticks: { color: tickC, maxTicksLimit: 4, font: { size: 11 } }, title: { display: true, text: 'p', color: tickC, font: { size: 11 } } }
+  }
+});
+
+const N = 150;
+const xs1 = Array.from({length:N},(_, i)=> -4 + i*8/N);
+const xs2 = Array.from({length:N},(_, i)=> 0.05 + i*5/N);
+const xs3 = Array.from({length:N},(_, i)=> 0.005 + i*0.99/N);
+
+const ch1 = new Chart(document.getElementById('c1'), {
+  type:'line', data:{labels:xs1.map(v=>v.toFixed(1)),datasets:[{data:[],borderColor:'#3266ad',borderWidth:2,fill:true,backgroundColor:'rgba(50,102,173,0.08)',tension:0.4}]}, options:mkOpts('mu')
+});
+const ch2 = new Chart(document.getElementById('c2'), {
+  type:'line', data:{labels:xs2.map(v=>v.toFixed(1)),datasets:[{data:[],borderColor:'#993C1D',borderWidth:2,fill:true,backgroundColor:'rgba(153,60,29,0.08)',tension:0.4}]}, options:mkOpts('sigma^2')
+});
+const ch3 = new Chart(document.getElementById('c3'), {
+  type:'line', data:{labels:xs3.map(v=>v.toFixed(2)),datasets:[{data:[],borderColor:'#534AB7',borderWidth:2,fill:true,backgroundColor:'rgba(83,74,183,0.08)',tension:0.4}]}, options:mkOpts('pi1')
+});
+
+function update() {
+  const kappa = parseInt(document.getElementById('kappa').value);
+  const alpha = parseInt(document.getElementById('alpha').value);
+  const beta = parseInt(document.getElementById('beta').value);
+  const dira = parseInt(document.getElementById('dira').value);
+  document.getElementById('kappa-out').textContent = kappa;
+  document.getElementById('alpha-out').textContent = alpha;
+  document.getElementById('beta-out').textContent = beta;
+  document.getElementById('dira-out').textContent = dira;
+  const sig = 1/Math.sqrt(kappa);
+  ch1.data.datasets[0].data = xs1.map(x => normPdf(x, 0, sig));
+  ch2.data.datasets[0].data = xs2.map(x => igPdf(x, alpha, beta));
+  ch3.data.datasets[0].data = xs3.map(x => betaPdf(x, dira, dira));
+  ch1.update('none'); ch2.update('none'); ch3.update('none');
+}
+
+['kappa','alpha','beta','dira'].forEach(id => {
+  document.getElementById(id).addEventListener('input', update);
+});
+update();
+</script>
